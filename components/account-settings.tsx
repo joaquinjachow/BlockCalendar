@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
-import { CalendarDays, KeyRound, Save, UserRound } from "lucide-react"
+import { KeyRound, Save, UserRound } from "lucide-react"
+import { CalendarDays } from "@/components/ui/original-icons"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
