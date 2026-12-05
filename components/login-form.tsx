@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldGroup, Field, FieldLabel } from "@/components/ui/field"
-import { CalendarDays, Notebook } from "lucide-react"
+import { Notebook } from "lucide-react"
+import { CalendarDays } from "@/components/ui/original-icons"
 
 export function LoginForm() {
   const [isLogin, setIsLogin] = useState(true)
@@ -85,7 +86,7 @@ export function LoginForm() {
         </div>
         <Card className="gap-5 py-5 border-border/50 shadow-lg shadow-primary/5">
           <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl text-center text-foreground">
+            <CardTitle className="text-2xl leading-8 text-center text-foreground">
               {isForgotPassword ? "Recuperar contraseña" : isLogin ? "Iniciar sesión" : "Crear cuenta"}
             </CardTitle>
             <CardDescription className="text-center">

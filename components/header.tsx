@@ -6,7 +6,8 @@ import { InstallAppButton } from "@/components/install-app-button"
 import { PushNotificationButton } from "@/components/push-notification-button"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
-import { BarChart3, CalendarDays, ListTodo, LogOut, Notebook, Settings } from "lucide-react"
+import { BarChart3, ListTodo, LogOut, Notebook, Settings } from "lucide-react"
+import { CalendarDays } from "@/components/ui/original-icons"
 
 export function Header() {
   const { user, logout } = useAuth()
