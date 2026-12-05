@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CalendarDays, Check, Clock3, Pencil, RotateCcw, Save, Search, Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { selectClassName } from "@/components/ui/select-class-name"
 
 type Period = "today" | "week" | "month" | "history"
 type CategoryFilter = "all" | "general" | EventCategory
@@ -22,8 +23,6 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "month", label: "Este mes" },
   { value: "history", label: "Historial" },
 ]
-
-const selectClassName = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
 
 function formatDateValue(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`

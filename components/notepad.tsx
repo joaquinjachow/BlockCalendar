@@ -6,8 +6,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Plus, Trash2, CalendarCheck, Notebook, Zap, Clock, X, Pencil, Save } from "lucide-react"
-
-const selectClassName = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+import { selectClassName } from "@/components/ui/select-class-name"
 
 function formatShortDate(value: string) {
   const numbers = value.replace(/\D/g, "").slice(0, 4)
