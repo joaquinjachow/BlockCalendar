@@ -26,9 +26,15 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          const responseCopy = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put("/", responseCopy))
+        .then(async (response) => {
+          if (response.ok && new URL(request.url).pathname === "/") {
+            try {
+              const cache = await caches.open(CACHE_NAME)
+              await cache.put("/", response.clone())
+            } catch {
+              // Navigation should still work if the cache is unavailable.
+            }
+          }
           return response
         })
         .catch(() => caches.match("/"))
