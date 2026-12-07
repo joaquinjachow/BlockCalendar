@@ -8,7 +8,15 @@ export function isInstalledApp() {
 }
 
 export function canUsePush() {
-  return Boolean(publicKey && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window)
+  return getPushUnavailableReason() === null
+}
+
+export function getPushUnavailableReason() {
+  if (!publicKey) return "Los avisos no están configurados en esta versión de la aplicación."
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    return "Este dispositivo o navegador no admite avisos. Revisá que la aplicación esté instalada y actualizada."
+  }
+  return null
 }
 
 function decodePublicKey(value: string) {
@@ -71,12 +79,14 @@ export async function activatePush(userId: string) {
   return "granted"
 }
 
-export async function removePushSubscription(userId: string) {
+export async function removePushSubscription(userId: string, requireServerRemoval = false) {
   if (!("serviceWorker" in navigator)) return
   const subscription = await getPushSubscription()
   if (!subscription) return
   const { error } = await createClient().from("push_subscriptions").delete()
     .eq("user_id", userId).eq("endpoint", subscription.endpoint)
+  if (error && requireServerRemoval) throw error
   const unsubscribed = await subscription.unsubscribe()
   if (error && !unsubscribed) throw error
+  if (requireServerRemoval && !unsubscribed) throw new Error("No se pudo desactivar la suscripción del dispositivo.")
 }
