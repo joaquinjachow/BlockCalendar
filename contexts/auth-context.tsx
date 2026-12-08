@@ -26,10 +26,20 @@ interface AuthContextType {
   requestPasswordReset: (email: string) => Promise<AuthResult>
   logout: () => Promise<void>
   isLoading: boolean
+  authError: string
+  retryAuth: () => void
 }
 
 const supabase = createClient()
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+function authFailure(error: unknown, fallback: string) {
+  const problem = error as { name?: string; status?: number } | null
+  if (!navigator.onLine || problem?.name === "AuthRetryableFetchError" || (problem?.status && problem.status >= 500)) {
+    return "No se pudo conectar. Revisá tu conexión e intentá nuevamente."
+  }
+  return fallback
+}
 
 function toAppUser(user: { id: string; email?: string; user_metadata: Record<string, unknown> }): User {
   const metadataName = user.user_metadata.name
@@ -48,108 +58,145 @@ function toAppUser(user: { id: string; email?: string; user_metadata: Record<str
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [authError, setAuthError] = useState("")
+  const [authVersion, setAuthVersion] = useState(0)
 
   useEffect(() => {
     let isActive = true
+    let authChanged = false
 
     const loadUser = async () => {
-      const { data } = await supabase.auth.getUser()
-      if (!isActive) return
-      setUser(data.user ? toAppUser(data.user) : null)
-      setIsLoading(false)
+      try {
+        const { data, error } = await supabase.auth.getUser()
+        if (!isActive || authChanged) return
+        if (error && authFailure(error, "") !== "") {
+          setAuthError(authFailure(error, ""))
+        } else {
+          setUser(data.user ? toAppUser(data.user) : null)
+          setAuthError("")
+        }
+      } catch (error) {
+        if (!isActive || authChanged) return
+        setAuthError(authFailure(error, "No se pudo comprobar la sesión. Intentá nuevamente."))
+      } finally {
+        if (isActive && !authChanged) setIsLoading(false)
+      }
     }
 
     void loadUser()
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isActive) return
+      if (event !== "INITIAL_SESSION") authChanged = true
       setUser(session?.user ? toAppUser(session.user) : null)
-      setIsLoading(false)
+      if (session?.user) setAuthError("")
+      if (event !== "INITIAL_SESSION") setIsLoading(false)
     })
 
     return () => {
       isActive = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [authVersion])
+
+  const retryAuth = () => {
+    setAuthError("")
+    setIsLoading(true)
+    setAuthVersion((version) => version + 1)
+  }
 
   const login = async (email: string, password: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    return error
-      ? { success: false, error: "Email o contraseña incorrectos" }
-      : { success: true }
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      return error ? { success: false, error: authFailure(error, "Email o contraseña incorrectos") } : { success: true }
+    } catch (error) {
+      return { success: false, error: authFailure(error, "No se pudo iniciar sesión. Intentá nuevamente.") }
+    }
   }
 
   const register = async (email: string, password: string, name: string): Promise<AuthResult> => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { name },
-        emailRedirectTo: window.location.origin,
-      },
-    })
-    if (error) {
-      return {
-        success: false,
-        error: error.message.includes("already") ? "Este email ya está registrado" : "No se pudo crear la cuenta",
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { name },
+          emailRedirectTo: window.location.origin,
+        },
+      })
+      if (error) {
+        return {
+          success: false,
+          error: authFailure(error, error.message.includes("already") ? "Este email ya está registrado" : "No se pudo crear la cuenta"),
+        }
       }
-    }
-
-    return {
-      success: true,
-      requiresEmailConfirmation: !data.session,
+      return {
+        success: true,
+        requiresEmailConfirmation: !data.session,
+      }
+    } catch (error) {
+      return { success: false, error: authFailure(error, "No se pudo crear la cuenta") }
     }
   }
 
   const updateProfile = async (name: string, email: string): Promise<AuthResult> => {
-    const { data, error } = await supabase.auth.updateUser({
-      email,
-      data: { name },
-    })
-    if (error) {
-      return {
-        success: false,
-        error: error.message.includes("already")
-          ? "Ese email ya está registrado"
-          : "No se pudo actualizar la cuenta",
+    try {
+      const { data, error } = await supabase.auth.updateUser({
+        email,
+        data: { name },
+      })
+      if (error) {
+        return {
+          success: false,
+          error: authFailure(error, error.message.includes("already")
+            ? "Ese email ya está registrado"
+            : "No se pudo actualizar la cuenta"),
+        }
       }
-    }
-
-    if (data.user) setUser(toAppUser(data.user))
-    return {
-      success: true,
-      requiresEmailConfirmation: email !== user?.email,
+      if (data.user) setUser(toAppUser(data.user))
+      return {
+        success: true,
+        requiresEmailConfirmation: email !== user?.email,
+      }
+    } catch (error) {
+      return { success: false, error: authFailure(error, "No se pudo actualizar la cuenta") }
     }
   }
 
   const updatePassword = async (password: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.updateUser({ password })
-    return error
-      ? { success: false, error: "No se pudo actualizar la contraseña" }
-      : { success: true }
+    try {
+      const { error } = await supabase.auth.updateUser({ password })
+      return error ? { success: false, error: authFailure(error, "No se pudo actualizar la contraseña") } : { success: true }
+    } catch (error) {
+      return { success: false, error: authFailure(error, "No se pudo actualizar la contraseña") }
+    }
   }
 
   const updateWeeklySummaryPreference = async (enabled: boolean): Promise<AuthResult> => {
-    const { data, error } = await supabase.auth.updateUser({
-      data: { show_weekly_summary: enabled },
-    })
-    if (error) {
-      return { success: false, error: "No se pudo actualizar la preferencia" }
+    try {
+      const { data, error } = await supabase.auth.updateUser({
+        data: { show_weekly_summary: enabled },
+      })
+      if (error) return { success: false, error: authFailure(error, "No se pudo actualizar la preferencia") }
+      if (data.user) setUser(toAppUser(data.user))
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: authFailure(error, "No se pudo actualizar la preferencia") }
     }
-
-    if (data.user) setUser(toAppUser(data.user))
-    return { success: true }
   }
 
   const requestPasswordReset = async (email: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/recuperar-contrasena`,
-    })
-    return error
-      ? { success: false, error: "No se pudo enviar el email de recuperación" }
-      : { success: true }
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/recuperar-contrasena`,
+      })
+      return error
+        ? { success: false, error: authFailure(error, "No se pudo enviar el email de recuperación") }
+        : { success: true }
+    } catch (error) {
+      return { success: false, error: authFailure(error, "No se pudo enviar el email de recuperación") }
+    }
   }
 
   const logout = async () => {
@@ -165,7 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, updateProfile, updatePassword, updateWeeklySummaryPreference, requestPasswordReset, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, login, register, updateProfile, updatePassword, updateWeeklySummaryPreference, requestPasswordReset, logout, isLoading, authError, retryAuth }}>
       {children}
     </AuthContext.Provider>
   )
