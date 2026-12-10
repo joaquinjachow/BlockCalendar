@@ -42,6 +42,9 @@ type QuickEventDetails = EventDetails
 
 interface NotesContextType {
   notes: Note[]
+  loadStatus: "loading" | "ready" | "error"
+  loadError: string
+  retryLoad: () => void
   savingKeys: string[]
   addNote: (content: string, quickAdd?: QuickEventDetails) => Promise<boolean>
   addTodayTasks: (content: string, time?: string) => Promise<boolean>
@@ -246,6 +249,10 @@ function toNoteRow(note: Note, userId: string) {
 
 export function NotesProvider({ children }: { children: React.ReactNode }) {
   const [notes, setNotes] = useState<Note[]>([])
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading")
+  const [loadError, setLoadError] = useState("")
+  const [loadVersion, setLoadVersion] = useState(0)
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null)
   const [savingKeys, setSavingKeys] = useState<string[]>([])
   const [saveError, setSaveError] = useState("")
   const pendingKeys = useRef(new Set<string>())
@@ -267,7 +274,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       return true
     } catch (error) {
       console.warn(message, error)
-      setSaveError(message)
+      setSaveError(navigator.onLine ? message : `${message} Revisá tu conexión a internet.`)
       return false
     } finally {
       pendingKeys.current.delete(key)
@@ -279,31 +286,39 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     let isActive = true
     if (!user) {
       setNotes([])
+      setLoadedUserId(null)
+      setLoadStatus("loading")
+      setLoadError("")
       return () => {
         isActive = false
       }
     }
-
+    setLoadStatus("loading")
+    setLoadedUserId(user.id)
+    setLoadError("")
     const loadNotes = async () => {
-      const { data, error } = await supabase
-        .from("notes")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-      if (!isActive) return
-      if (error) {
-        reportDatabaseError("No se pudieron cargar las actividades", error)
-        setNotes([])
-        return
+      try {
+        const { data, error } = await supabase
+          .from("notes")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+        if (error) throw error
+        if (!isActive) return
+        setNotes((data as NoteRow[]).map(mapNote))
+        setLoadStatus("ready")
+      } catch (error) {
+        if (!isActive) return
+        console.warn("No se pudieron cargar las actividades", error)
+        setLoadError(navigator.onLine ? "No se pudieron cargar tus actividades. Intentá nuevamente." : "No hay conexión a internet. Conectate e intentá nuevamente.")
+        setLoadStatus("error")
       }
-      setNotes((data as NoteRow[]).map(mapNote))
     }
-
     void loadNotes()
     return () => {
       isActive = false
     }
-  }, [user])
+  }, [user?.id, loadVersion])
 
   const addNote = async (content: string, quickAdd?: QuickEventDetails) => {
     if (!user) return false
@@ -462,7 +477,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   }, [notes, savingKeys, user])
 
   return (
-    <NotesContext.Provider value={{ notes, savingKeys, addNote, addTodayTasks, updateEvent, setEventCompletion, deleteNote, getEventsForDate }}>
+    <NotesContext.Provider value={{ notes, loadStatus: user && loadedUserId !== user.id ? "loading" : loadStatus, loadError, retryLoad: () => setLoadVersion((version) => version + 1), savingKeys, addNote, addTodayTasks, updateEvent, setEventCompletion, deleteNote, getEventsForDate }}>
       {children}
       <dialog ref={errorDialog} onClose={() => setSaveError("")} aria-labelledby="save-error-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/50">
         <h2 id="save-error-title" className="text-lg font-semibold">No se pudo guardar</h2>
