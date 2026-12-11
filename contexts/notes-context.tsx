@@ -50,7 +50,7 @@ interface NotesContextType {
   addTodayTasks: (content: string, time?: string) => Promise<boolean>
   updateEvent: (id: string, event: EventDetails) => Promise<boolean>
   setEventCompletion: (id: string, occurrenceDate: string, isCompleted: boolean) => Promise<boolean>
-  deleteNote: (id: string) => Promise<boolean>
+  deleteNote: (id: string) => void
   getEventsForDate: (date: string) => Note[]
 }
 
@@ -255,13 +255,25 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null)
   const [savingKeys, setSavingKeys] = useState<string[]>([])
   const [saveError, setSaveError] = useState("")
+  const [deleteTarget, setDeleteTarget] = useState<{ note: Note; userId: string } | null>(null)
   const pendingKeys = useRef(new Set<string>())
   const errorDialog = useRef<HTMLDialogElement>(null)
+  const deleteDialog = useRef<HTMLDialogElement>(null)
   const { user } = useAuth()
 
   useEffect(() => {
     if (saveError && !errorDialog.current?.open) errorDialog.current?.showModal()
   }, [saveError])
+
+  useEffect(() => {
+    if (!deleteTarget) return
+    if (deleteTarget.userId !== user?.id) {
+      deleteDialog.current?.close()
+      setDeleteTarget(null)
+    } else if (!deleteDialog.current?.open) {
+      deleteDialog.current?.showModal()
+    }
+  }, [deleteTarget, user?.id])
 
   const save = async (key: string, message: string, operation: () => PromiseLike<{ error: { message?: string } | null }>, onSuccess: () => void) => {
     if (pendingKeys.current.has(key)) return false
@@ -417,11 +429,19 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       () => setNotes((current) => current.map((item) => item.id === id ? nextNote : item)))
   }
 
-  const deleteNote = async (id: string) => {
-    if (!user) return false
-    return save(`note-${id}`, "No se pudo eliminar la actividad. Intentá nuevamente.",
-      () => supabase.from("notes").delete().eq("id", id).eq("user_id", user.id).select("id").single(),
-      () => setNotes((current) => current.filter((note) => note.id !== id)))
+  const deleteNote = (id: string) => {
+    if (!user || pendingKeys.current.has(`note-${id}`)) return
+    const note = notes.find((item) => item.id === id)
+    if (note) setDeleteTarget({ note, userId: user.id })
+  }
+
+  const confirmDelete = () => {
+    if (!deleteTarget || deleteTarget.userId !== user?.id) return
+    const { note, userId } = deleteTarget
+    deleteDialog.current?.close()
+    void save(`note-${note.id}`, "No se pudo eliminar la actividad. Intentá nuevamente.",
+      () => supabase.from("notes").delete().eq("id", note.id).eq("user_id", userId).select("id").single(),
+      () => setNotes((current) => current.filter((item) => item.id !== note.id)))
   }
 
   const getEventsForDate = (date: string) => notes.filter((note) => eventOccursOnDate(note, date))
@@ -479,6 +499,19 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   return (
     <NotesContext.Provider value={{ notes, loadStatus: user && loadedUserId !== user.id ? "loading" : loadStatus, loadError, retryLoad: () => setLoadVersion((version) => version + 1), savingKeys, addNote, addTodayTasks, updateEvent, setEventCompletion, deleteNote, getEventsForDate }}>
       {children}
+      <dialog ref={deleteDialog} onClose={() => setDeleteTarget(null)} aria-labelledby="delete-note-title" aria-describedby="delete-note-description" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/50">
+        <h2 id="delete-note-title" className="text-lg font-semibold">¿Eliminar actividad?</h2>
+        <p className="mt-2 line-clamp-3 wrap-break-word text-sm font-medium">{deleteTarget?.note.eventText || deleteTarget?.note.content}</p>
+        <p id="delete-note-description" className="mt-2 text-sm text-muted-foreground">
+          {deleteTarget?.note.recurrence
+            ? "Se eliminará la actividad completa, todas sus repeticiones y su historial. Esta acción no se puede deshacer."
+            : "Esta acción no se puede deshacer."}
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" autoFocus onClick={() => deleteDialog.current?.close()} className="rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Cancelar</button>
+          <button type="button" onClick={confirmDelete} className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-white hover:bg-destructive/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Eliminar</button>
+        </div>
+      </dialog>
       <dialog ref={errorDialog} onClose={() => setSaveError("")} aria-labelledby="save-error-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/50">
         <h2 id="save-error-title" className="text-lg font-semibold">No se pudo guardar</h2>
         <p className="mt-2 text-sm text-muted-foreground">{saveError}</p>
