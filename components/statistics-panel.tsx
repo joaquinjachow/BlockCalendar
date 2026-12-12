@@ -1,30 +1,14 @@
 "use client"
 import { useMemo } from "react"
-import { BarChart3, CheckCircle2, Clock3, Target } from "lucide-react"
+import { BarChart3, Clock3, Target } from "lucide-react"
+import { CheckCircle2 } from "@/components/ui/original-icons"
 import { getEventCategoryLabel, isEventCompleted, type EventCategory, useNotes } from "@/contexts/notes-context"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { formatLocalDate as formatDate, getDateTime, getWeekStart } from "@/lib/dates"
+import { getOverdueDates } from "@/lib/events"
 
-function formatDate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-}
-
-function getDateTime(date: string, time?: string) {
-  const [year, month, day] = date.split("-").map(Number)
-  if (!time) return new Date(year, month - 1, day, 23, 59)
-  const [hours, minutes] = time.split(":").map(Number)
-  return new Date(year, month - 1, day, hours, minutes)
-}
-
-function getWeekStart() {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const mondayOffset = today.getDay() === 0 ? 6 : today.getDay() - 1
-  today.setDate(today.getDate() - mondayOffset)
-  return today
-}
-
-function getWeekDates() {
-  const start = getWeekStart()
+function getWeekDates(now: Date) {
+  const start = getWeekStart(now)
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(start)
     date.setDate(start.getDate() + index)
@@ -33,10 +17,8 @@ function getWeekDates() {
 }
 
 export function StatisticsPanel() {
-  const { notes, getEventsForDate } = useNotes()
+  const { notes, now, getEventsForDate } = useNotes()
   const statistics = useMemo(() => {
-    const now = new Date()
-    const today = formatDate(now)
     const completed = notes.reduce(
       (total, note) => total + Object.keys(note.completedOccurrences || {}).length,
       0
@@ -52,7 +34,7 @@ export function StatisticsPanel() {
         ? "General"
         : getEventCategoryLabel(mostUsedCategory[0] as EventCategory)
       : "General"
-    const weekOccurrences = getWeekDates().flatMap((date) =>
+    const weekOccurrences = getWeekDates(now).flatMap((date) =>
       getEventsForDate(date).map((note) => ({ date, note }))
     )
     const dueThisWeek = weekOccurrences.filter(({ date, note }) => getDateTime(date, note.time) <= now)
@@ -61,24 +43,15 @@ export function StatisticsPanel() {
       ? Math.round((completedThisWeek / dueThisWeek.length) * 100)
       : 0
 
-    const overdueKeys = new Set<string>()
-    for (let offset = 0; offset <= 90; offset += 1) {
-      const date = new Date()
-      date.setDate(date.getDate() - offset)
-      const dateValue = formatDate(date)
-      getEventsForDate(dateValue).forEach((note) => {
-        const isDue = dateValue < today || (dateValue === today && Boolean(note.time) && getDateTime(dateValue, note.time) <= now)
-        if (isDue && !isEventCompleted(note, dateValue)) overdueKeys.add(`${note.id}_${dateValue}`)
-      })
-    }
+    const overdue = notes.reduce((total, note) => total + getOverdueDates(note, now).length, 0)
 
     return {
       completed,
-      overdue: overdueKeys.size,
+      overdue,
       weeklyCompliance,
       mostUsedCategory: mostUsedCategoryLabel,
     }
-  }, [getEventsForDate, notes])
+  }, [getEventsForDate, notes, now])
 
   const cards = [
     {

@@ -1,35 +1,19 @@
 "use client"
 import { useEffect, useMemo, useState } from "react"
-import { CalendarDays, CheckCircle2, Clock3, X } from "lucide-react"
+import { Clock3, X } from "lucide-react"
+import { CalendarDays, CheckCircle2 } from "@/components/ui/original-icons"
 import { useAuth } from "@/contexts/auth-context"
 import { isEventCompleted, useNotes } from "@/contexts/notes-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-
-function formatDate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-}
-
-function getWeekStart(date = new Date()) {
-  const start = new Date(date)
-  start.setHours(0, 0, 0, 0)
-  const mondayOffset = start.getDay() === 0 ? 6 : start.getDay() - 1
-  start.setDate(start.getDate() - mondayOffset)
-  return start
-}
-
-function getDateTime(date: string, time?: string) {
-  const [year, month, day] = date.split("-").map(Number)
-  if (!time) return new Date(year, month - 1, day, 23, 59)
-  const [hours, minutes] = time.split(":").map(Number)
-  return new Date(year, month - 1, day, hours, minutes)
-}
+import { formatLocalDate as formatDate, getDateTime, getWeekStart } from "@/lib/dates"
+import { getOverdueDates } from "@/lib/events"
 
 export function WeeklySummary() {
   const { user } = useAuth()
-  const { notes, getEventsForDate } = useNotes()
+  const { notes, now, getEventsForDate } = useNotes()
   const [isVisible, setIsVisible] = useState(false)
-  const weekKey = useMemo(() => formatDate(getWeekStart()), [])
+  const weekKey = formatDate(getWeekStart(now))
   const storageKey = user ? `notacal:weekly-summary:${user.id}:${weekKey}` : null
 
   useEffect(() => {
@@ -41,7 +25,6 @@ export function WeeklySummary() {
   }, [storageKey, user?.weeklySummaryEnabled])
 
   const summary = useMemo(() => {
-    const now = new Date()
     const today = formatDate(now)
     const weekStart = getWeekStart(now)
     const completed = notes.reduce((total, note) => (
@@ -51,20 +34,7 @@ export function WeeklySummary() {
       }).length
     ), 0)
 
-    const overdueKeys = new Set<string>()
-    for (let offset = 1; offset <= 90; offset += 1) {
-      const date = new Date(now)
-      date.setDate(now.getDate() - offset)
-      const occurrenceDate = formatDate(date)
-      getEventsForDate(occurrenceDate).forEach((note) => {
-        if (!isEventCompleted(note, occurrenceDate)) overdueKeys.add(`${note.id}_${occurrenceDate}`)
-      })
-    }
-    getEventsForDate(today).forEach((note) => {
-      if (note.time && getDateTime(today, note.time) <= now && !isEventCompleted(note, today)) {
-        overdueKeys.add(`${note.id}_${today}`)
-      }
-    })
+    const overdue = notes.reduce((total, note) => total + getOverdueDates(note, now).length, 0)
 
     const upcomingKeys = new Set<string>()
     for (let offset = 0; offset <= 7; offset += 1) {
@@ -81,10 +51,10 @@ export function WeeklySummary() {
 
     return {
       completed,
-      overdue: overdueKeys.size,
+      overdue,
       upcoming: upcomingKeys.size,
     }
-  }, [getEventsForDate, notes])
+  }, [getEventsForDate, notes, now])
 
   const dismiss = () => {
     if (storageKey) window.localStorage.setItem(storageKey, "dismissed")

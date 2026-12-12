@@ -42,6 +42,7 @@ type QuickEventDetails = EventDetails
 
 interface NotesContextType {
   notes: Note[]
+  now: Date
   loadStatus: "loading" | "ready" | "error"
   loadError: string
   retryLoad: () => void
@@ -238,6 +239,7 @@ function toNoteRow(note: Note, userId: string) {
 
 export function NotesProvider({ children }: { children: React.ReactNode }) {
   const [notes, setNotes] = useState<Note[]>([])
+  const [now, setNow] = useState(() => new Date())
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading")
   const [loadError, setLoadError] = useState("")
   const [loadVersion, setLoadVersion] = useState(0)
@@ -249,6 +251,24 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   const errorDialog = useRef<HTMLDialogElement>(null)
   const deleteDialog = useRef<HTMLDialogElement>(null)
   const { user } = useAuth()
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const tick = () => {
+      setNow(new Date())
+      clearTimeout(timer)
+      timer = setTimeout(tick, 60_000 - Date.now() % 60_000 + 50)
+    }
+    const onVisibility = () => { if (document.visibilityState === "visible") tick() }
+    tick()
+    window.addEventListener("focus", tick)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("focus", tick)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [])
 
   useEffect(() => {
     if (saveError && !errorDialog.current?.open) errorDialog.current?.showModal()
@@ -436,7 +456,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   const getEventsForDate = (date: string) => notes.filter((note) => eventOccursOnDate(note, date))
 
   return (
-    <NotesContext.Provider value={{ notes, loadStatus: user && loadedUserId !== user.id ? "loading" : loadStatus, loadError, retryLoad: () => setLoadVersion((version) => version + 1), savingKeys, addNote, addTodayTasks, updateEvent, setEventCompletion, deleteNote, getEventsForDate }}>
+    <NotesContext.Provider value={{ notes, now, loadStatus: user && loadedUserId !== user.id ? "loading" : loadStatus, loadError, retryLoad: () => setLoadVersion((version) => version + 1), savingKeys, addNote, addTodayTasks, updateEvent, setEventCompletion, deleteNote, getEventsForDate }}>
       {children}
       <dialog ref={deleteDialog} onClose={() => setDeleteTarget(null)} aria-labelledby="delete-note-title" aria-describedby="delete-note-description" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/50">
         <h2 id="delete-note-title" className="text-lg font-semibold">¿Eliminar actividad?</h2>

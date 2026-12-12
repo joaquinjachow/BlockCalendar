@@ -7,8 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CalendarDays, Check, Clock3, Pencil, RotateCcw, Save, Search, Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { selectClassName } from "@/components/ui/select-class-name"
+import { getEventStatus, getOverdueDates } from "@/lib/events"
 
-type Period = "today" | "week" | "month" | "history"
+type Period = "today" | "week" | "month" | "overdue" | "history"
 type CategoryFilter = "all" | "general" | EventCategory
 
 interface ListedEvent {
@@ -21,6 +22,7 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "today", label: "Hoy" },
   { value: "week", label: "Próximos 7 días" },
   { value: "month", label: "Este mes" },
+  { value: "overdue", label: "Vencidas" },
   { value: "history", label: "Historial" },
 ]
 
@@ -49,7 +51,7 @@ function getDatesForPeriod(period: Period) {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   if (period === "today") return [formatDateValue(today)]
-  if (period === "history") return []
+  if (period === "history" || period === "overdue") return []
   if (period === "week") {
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(today)
@@ -84,7 +86,7 @@ function formatCompletionDate(completedAt: string) {
 }
 
 export function UpcomingActivities() {
-  const { notes, getEventsForDate, updateEvent, setEventCompletion, deleteNote, savingKeys } = useNotes()
+  const { notes, now, getEventsForDate, updateEvent, setEventCompletion, deleteNote, savingKeys } = useNotes()
   const [savingAction, setSavingAction] = useState("")
   const [period, setPeriod] = useState<Period>("week")
   const [search, setSearch] = useState("")
@@ -151,7 +153,10 @@ export function UpcomingActivities() {
         completedAt,
       }))
     )
-    const source = period === "history" ? completedActivities : upcomingActivities
+    const overdueActivities: ListedEvent[] = period === "overdue" ? notes.flatMap((note) =>
+      getOverdueDates(note, now).map((occurrenceDate) => ({ note, occurrenceDate }))
+    ) : []
+    const source = period === "history" ? completedActivities : period === "overdue" ? overdueActivities : upcomingActivities
 
     return source
       .filter(({ note, occurrenceDate }) => {
@@ -173,7 +178,7 @@ export function UpcomingActivities() {
         const secondValue = `${second.occurrenceDate}T${second.note.time || "23:59"}`
         return firstValue.localeCompare(secondValue)
       })
-  }, [categoryFilter, dateFilter, getEventsForDate, notes, period, search])
+  }, [categoryFilter, dateFilter, getEventsForDate, notes, now, period, search])
 
   return (
     <Card className="border-border/50 shadow-lg shadow-primary/5">
@@ -183,7 +188,7 @@ export function UpcomingActivities() {
             <CalendarDays className="h-5 w-5 text-primary" />
             Próximas actividades
           </CardTitle>
-          <div className="grid grid-cols-2 rounded-lg border border-border/60 p-1 sm:grid-cols-4">
+          <div className="grid grid-cols-2 rounded-lg border border-border/60 p-1 sm:grid-cols-5">
             {PERIODS.map((item) => (
               <Button
                 key={item.value}
@@ -263,6 +268,7 @@ export function UpcomingActivities() {
             {activities.map(({ note, occurrenceDate, completedAt }) => {
               const key = `${note.id}_${occurrenceDate}`
               const isCompleted = isEventCompleted(note, occurrenceDate)
+              const status = getEventStatus(note, occurrenceDate, now)
               return editingKey === key ? (
                 <form
                   key={key}
@@ -371,6 +377,8 @@ export function UpcomingActivities() {
                       />
                       {getEventCategoryLabel(note.category)}
                     </span>
+                    {status === "overdue" && <span className="font-medium text-destructive">Vencida</span>}
+                    {status === "pending" && <span>Pendiente</span>}
                     {isCompleted && completedAt && (
                       <span className="text-emerald-600 dark:text-emerald-400">
                         Completada: {formatCompletionDate(completedAt)}

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Check, ChevronLeft, ChevronRight, CalendarDays, Pencil, RotateCcw, Save, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { selectClassName } from "@/components/ui/select-class-name"
+import { getEventStatus } from "@/lib/events"
 
 const DAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const MONTHS = [
@@ -36,7 +37,7 @@ export function CalendarView({ selectedDate, onSelectedDateChange }: CalendarVie
   const [editCategory, setEditCategory] = useState<EventCategory | "">("")
   const [editRecurrence, setEditRecurrence] = useState<EventRecurrence | "">("")
   const [editReminderMinutes, setEditReminderMinutes] = useState("15")
-  const { getEventsForDate, updateEvent, setEventCompletion, savingKeys } = useNotes()
+  const { now, getEventsForDate, updateEvent, setEventCompletion, savingKeys } = useNotes()
   const isEditing = editingEventId !== null && savingKeys.includes(`note-${editingEventId}`)
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -332,7 +333,7 @@ export function CalendarView({ selectedDate, onSelectedDateChange }: CalendarVie
                             {event.recurrence === "weekly" && <span>Cada semana</span>}
                             {event.recurrence === "monthly" && <span>Cada mes</span>}
                             {event.time && <span>Aviso: {event.reminderMinutes ?? 15} min antes</span>}
-                            <span>{isEventCompleted(event, selectedDate) ? "Completada" : "Pendiente"}</span>
+                            <span className={cn(getEventStatus(event, selectedDate, now) === "overdue" && "font-medium text-destructive", isEventCompleted(event, selectedDate) && "text-emerald-600 dark:text-emerald-400")}>{isEventCompleted(event, selectedDate) ? "Completada" : getEventStatus(event, selectedDate, now) === "overdue" ? "Vencida" : "Pendiente"}</span>
                           </div>
                         </div>
                         <Button

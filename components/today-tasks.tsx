@@ -7,19 +7,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-
-function getTodayDate() {
-  const today = new Date()
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
-}
+import { formatLocalDate } from "@/lib/dates"
+import { getEventStatus } from "@/lib/events"
 
 export function TodayTasks() {
   const [content, setContent] = useState("")
   const [time, setTime] = useState("")
   const [savingAction, setSavingAction] = useState("")
-  const { addTodayTasks, deleteNote, getEventsForDate, setEventCompletion, savingKeys } = useNotes()
+  const { now, addTodayTasks, deleteNote, getEventsForDate, setEventCompletion, savingKeys } = useNotes()
   const isAdding = savingKeys.includes("add-today")
-  const today = getTodayDate()
+  const today = formatLocalDate(now)
   const tasks = getEventsForDate(today).sort((first, second) => {
     const firstTime = first.time || "23:59"
     const secondTime = second.time || "23:59"
@@ -90,6 +87,7 @@ export function TodayTasks() {
             <div className="space-y-2">
               {tasks.map((task) => {
                 const completed = isEventCompleted(task, today)
+                const status = getEventStatus(task, today, now)
                 const color = getEventColor(task.category)
                 return (
                   <div
@@ -132,6 +130,9 @@ export function TodayTasks() {
                         <span className="inline-flex items-center gap-1">
                           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
                           {getEventCategoryLabel(task.category)}
+                        </span>
+                        <span className={status === "overdue" ? "font-medium text-destructive" : completed ? "text-emerald-600 dark:text-emerald-400" : undefined}>
+                          {completed ? "Completada" : status === "overdue" ? "Vencida" : "Pendiente"}
                         </span>
                       </div>
                     </div>
