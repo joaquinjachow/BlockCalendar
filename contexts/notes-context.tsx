@@ -72,11 +72,6 @@ interface NoteRow {
 const supabase = createClient()
 const NotesContext = createContext<NotesContextType | undefined>(undefined)
 
-function reportDatabaseError(context: string, error: { code?: string; message?: string; details?: string; hint?: string }) {
-  const description = [error.code, error.message, error.details, error.hint].filter(Boolean).join(" | ")
-  console.warn(`${context}: ${description || "error desconocido de Supabase"}`)
-}
-
 function isEventCategory(value: string | null): value is EventCategory {
   return EVENT_CATEGORIES.some((category) => category.value === value)
 }
@@ -222,12 +217,6 @@ function eventOccursOnDate(note: Note, date: string) {
 
 function formatLocalDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-}
-
-function getDateTime(date: string, time: string) {
-  const [year, month, day] = date.split("-").map(Number)
-  const [hours, minutes] = time.split(":").map(Number)
-  return new Date(year, month - 1, day, hours, minutes)
 }
 
 function toNoteRow(note: Note, userId: string) {
@@ -445,56 +434,6 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   }
 
   const getEventsForDate = (date: string) => notes.filter((note) => eventOccursOnDate(note, date))
-
-  useEffect(() => {
-    if (!user || !notes.length) return
-
-    const completePastEvents = () => {
-      const now = new Date()
-      const updates: { id: string; completedOccurrences: Record<string, string> }[] = []
-      const updatedNotes = notes.map((note) => {
-        if (pendingKeys.current.has(`note-${note.id}`)) return note
-        const completionTime = note.isTodayTask ? "23:59" : note.time
-        if (!note.date || !completionTime) return note
-
-        const completedOccurrences = { ...note.completedOccurrences }
-        let occurrenceDate: string | undefined
-        if (!note.recurrence) occurrenceDate = note.date
-        else {
-          for (let offset = 0; offset <= 31; offset += 1) {
-            const candidate = new Date(now)
-            candidate.setDate(now.getDate() - offset)
-            const candidateDate = formatLocalDate(candidate)
-            if (eventOccursOnDate(note, candidateDate) && getDateTime(candidateDate, completionTime) <= now) {
-              occurrenceDate = candidateDate
-              break
-            }
-          }
-        }
-        if (!occurrenceDate || isEventCompleted(note, occurrenceDate)) return note
-
-        const occurrenceDateTime = getDateTime(occurrenceDate, completionTime)
-        if (occurrenceDateTime > now) return note
-        completedOccurrences[occurrenceDate] = occurrenceDateTime.toISOString()
-        updates.push({ id: note.id, completedOccurrences })
-        return { ...note, completedOccurrences }
-      })
-
-      if (!updates.length) return
-      setNotes(updatedNotes)
-      void Promise.all(updates.map(({ id, completedOccurrences }) =>
-        supabase.from("notes").update({ completed_occurrences: completedOccurrences }).eq("id", id).eq("user_id", user.id)
-      )).then((results) => {
-        results.forEach(({ error }) => {
-          if (error) reportDatabaseError("No se pudo guardar el historial automático", error)
-        })
-      })
-    }
-
-    completePastEvents()
-    const intervalId = window.setInterval(completePastEvents, 60_000)
-    return () => window.clearInterval(intervalId)
-  }, [notes, savingKeys, user])
 
   return (
     <NotesContext.Provider value={{ notes, loadStatus: user && loadedUserId !== user.id ? "loading" : loadStatus, loadError, retryLoad: () => setLoadVersion((version) => version + 1), savingKeys, addNote, addTodayTasks, updateEvent, setEventCompletion, deleteNote, getEventsForDate }}>

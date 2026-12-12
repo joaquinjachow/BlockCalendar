@@ -1,10 +1,10 @@
 "use client"
 import { useState } from "react"
-import { EVENT_CATEGORIES, getEventCategoryLabel, getEventColor, type EventCategory, type EventRecurrence, useNotes, type Note } from "@/contexts/notes-context"
+import { EVENT_CATEGORIES, getEventCategoryLabel, getEventColor, isEventCompleted, type EventCategory, type EventRecurrence, useNotes, type Note } from "@/contexts/notes-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { ChevronLeft, ChevronRight, CalendarDays, Pencil, Save, X } from "lucide-react"
+import { Check, ChevronLeft, ChevronRight, CalendarDays, Pencil, RotateCcw, Save, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { selectClassName } from "@/components/ui/select-class-name"
 
@@ -36,7 +36,7 @@ export function CalendarView({ selectedDate, onSelectedDateChange }: CalendarVie
   const [editCategory, setEditCategory] = useState<EventCategory | "">("")
   const [editRecurrence, setEditRecurrence] = useState<EventRecurrence | "">("")
   const [editReminderMinutes, setEditReminderMinutes] = useState("15")
-  const { getEventsForDate, updateEvent, savingKeys } = useNotes()
+  const { getEventsForDate, updateEvent, setEventCompletion, savingKeys } = useNotes()
   const isEditing = editingEventId !== null && savingKeys.includes(`note-${editingEventId}`)
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -332,8 +332,21 @@ export function CalendarView({ selectedDate, onSelectedDateChange }: CalendarVie
                             {event.recurrence === "weekly" && <span>Cada semana</span>}
                             {event.recurrence === "monthly" && <span>Cada mes</span>}
                             {event.time && <span>Aviso: {event.reminderMinutes ?? 15} min antes</span>}
+                            <span>{isEventCompleted(event, selectedDate) ? "Completada" : "Pendiente"}</span>
                           </div>
                         </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => { void setEventCompletion(event.id, selectedDate, !isEventCompleted(event, selectedDate)) }}
+                          disabled={savingKeys.includes(`note-${event.id}`)}
+                          title={isEventCompleted(event, selectedDate) ? "Reabrir actividad" : "Marcar como completada"}
+                          className="h-7 w-7 shrink-0 text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10"
+                        >
+                          {isEventCompleted(event, selectedDate) ? <RotateCcw className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                          <span className="sr-only">{isEventCompleted(event, selectedDate) ? "Reabrir actividad" : "Marcar como completada"}</span>
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
