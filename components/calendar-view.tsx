@@ -1,5 +1,5 @@
 "use client"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { EVENT_CATEGORIES, getEventCategoryLabel, getEventColor, isEventCompleted, type EventCategory, type EventRecurrence, useNotes, type Note } from "@/contexts/notes-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -8,6 +8,7 @@ import { Check, ChevronLeft, ChevronRight, CalendarDays, Pencil, RotateCcw, Save
 import { cn } from "@/lib/utils"
 import { selectClassName } from "@/components/ui/select-class-name"
 import { getEventStatus } from "@/lib/events"
+import { formatLocalDate } from "@/lib/dates"
 
 const DAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const MONTHS = [
@@ -38,11 +39,29 @@ export function CalendarView({ selectedDate, onSelectedDateChange }: CalendarVie
   const [editRecurrence, setEditRecurrence] = useState<EventRecurrence | "">("")
   const [editReminderMinutes, setEditReminderMinutes] = useState("15")
   const { now, getEventsForDate, updateEvent, setEventCompletion, savingKeys } = useNotes()
+  const today = formatLocalDate(now)
+  const previousToday = useRef(today)
   const isEditing = editingEventId !== null && savingKeys.includes(`note-${editingEventId}`)
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
   const daysInMonth = getDaysInMonth(year, month)
   const firstDay = getFirstDayOfMonth(year, month)
+
+  useEffect(() => {
+    const previous = new Date(`${previousToday.current}T00:00:00`)
+    const current = new Date(`${today}T00:00:00`)
+    if (previous.getMonth() !== current.getMonth() || previous.getFullYear() !== current.getFullYear()) {
+      setCurrentDate((displayed) => displayed.getMonth() === previous.getMonth() && displayed.getFullYear() === previous.getFullYear() ? current : displayed)
+    }
+    previousToday.current = today
+  }, [today])
+
+  useEffect(() => {
+    if (!selectedDate) return
+    const date = new Date(`${selectedDate}T00:00:00`)
+    if (Number.isNaN(date.getTime())) return
+    setCurrentDate((displayed) => displayed.getMonth() === date.getMonth() && displayed.getFullYear() === date.getFullYear() ? displayed : date)
+  }, [selectedDate])
 
   const prevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1))
