@@ -75,6 +75,7 @@ self.addEventListener("push", (event) => {
   let payload = {}
   try {
     payload = event.data?.json() || {}
+    if (typeof payload !== "object") payload = {}
   } catch {
     payload = {}
   }
@@ -83,15 +84,32 @@ self.addEventListener("push", (event) => {
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",
     tag: payload.tag,
+    data: { noteId: payload.noteId, occurrenceDate: payload.occurrenceDate },
   }))
 })
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
   event.waitUntil((async () => {
+    const [tagNoteId, tagDate] = (event.notification.tag || "").split("_")
+    const noteId = event.notification.data?.noteId || tagNoteId
+    const occurrenceDate = event.notification.data?.occurrenceDate || tagDate
+    const target = new URL("/", self.location.origin)
+    if (typeof noteId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(noteId) &&
+        typeof occurrenceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(occurrenceDate)) {
+      target.searchParams.set("date", occurrenceDate)
+      target.searchParams.set("note", noteId)
+    }
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
     const existingWindow = windows.find((client) => new URL(client.url).origin === self.location.origin)
-    if (existingWindow) return existingWindow.focus()
-    return self.clients.openWindow("/")
+    if (existingWindow) {
+      try {
+        const navigated = await existingWindow.navigate(target.href)
+        if (navigated) return navigated.focus()
+      } catch {
+        // Open a new window if the existing one cannot be navigated.
+      }
+    }
+    return self.clients.openWindow(target.href)
   })())
 })

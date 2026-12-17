@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { EVENT_CATEGORIES, getEventCategoryLabel, getEventColor, type EventCategory, type EventRecurrence, useNotes } from "@/contexts/notes-context"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -24,10 +24,12 @@ function getDefaultDate(selectedDate: string | null) {
 
 interface NotepadProps {
   selectedDate: string | null
+  focusedNoteId: string | null
   onClearSelectedDate: () => void
 }
 
-export function Notepad({ selectedDate, onClearSelectedDate }: NotepadProps) {
+export function Notepad({ selectedDate, focusedNoteId, onClearSelectedDate }: NotepadProps) {
+  const focusedNote = useRef<HTMLDivElement>(null)
   const [newNote, setNewNote] = useState("")
   const [showQuickTextInput, setShowQuickTextInput] = useState(false)
   const [quickDate, setQuickDate] = useState("")
@@ -51,6 +53,12 @@ export function Notepad({ selectedDate, onClearSelectedDate }: NotepadProps) {
   useEffect(() => {
     setQuickDate(getDefaultDate(selectedDate))
   }, [selectedDate])
+
+  useEffect(() => {
+    if (!focusedNoteId || !selectedDate || !focusedNote.current) return
+    focusedNote.current.scrollIntoView({ behavior: "smooth", block: "center" })
+    focusedNote.current.focus({ preventScroll: true })
+  }, [focusedNoteId, selectedDate])
 
   const handleAddNote = async () => {
     if (newNote.trim()) {
@@ -342,7 +350,9 @@ export function Notepad({ selectedDate, onClearSelectedDate }: NotepadProps) {
             displayedNotes.map((note) => (
               <div
                 key={note.id}
-                className="group p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors border border-border/50"
+                ref={note.id === focusedNoteId ? focusedNote : undefined}
+                tabIndex={note.id === focusedNoteId ? -1 : undefined}
+                className={`group p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors border border-border/50 ${note.id === focusedNoteId ? "ring-2 ring-primary/50" : ""}`}
               >
                 {editingNoteId === note.id ? (
                   <form onSubmit={saveEvent} className="space-y-2">
