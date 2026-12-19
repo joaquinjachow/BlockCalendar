@@ -17,7 +17,13 @@ export function PwaRegister() {
       }).catch(() => undefined)
       return
     }
-    navigator.serviceWorker.register("/sw.js").catch(() => undefined)
+    navigator.serviceWorker.register("/sw.js").then(async () => {
+      const registration = await navigator.serviceWorker.ready
+      const urls = Array.from(document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[rel="stylesheet"][href]'))
+        .map((element) => element instanceof HTMLScriptElement ? element.src : element.href)
+        .filter((url) => new URL(url).origin === window.location.origin && new URL(url).pathname.startsWith("/_next/"))
+      registration.active?.postMessage({ type: "CACHE_APP_ASSETS", urls })
+    }).catch(() => undefined)
   }, [])
   return null
 }

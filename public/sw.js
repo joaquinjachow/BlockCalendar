@@ -19,6 +19,19 @@ self.addEventListener("activate", (event) => {
   )
 })
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "CACHE_APP_ASSETS" || !Array.isArray(event.data.urls)) return
+  const urls = event.data.urls.filter((value) => {
+    try {
+      const url = new URL(value, self.location.origin)
+      return url.origin === self.location.origin && url.pathname.startsWith("/_next/")
+    } catch {
+      return false
+    }
+  })
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.allSettled(urls.map((url) => cache.add(url)))))
+})
+
 self.addEventListener("fetch", (event) => {
   const { request } = event
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return
