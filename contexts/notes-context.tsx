@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { useAuth } from "./auth-context"
 import { createClient } from "@/utils/supabase/client"
+import { parseActivityDate } from "@/lib/dates"
 
 export type EventCategory = "work" | "study" | "personal" | "important"
 export type EventRecurrence = "weekly" | "monthly"
@@ -199,8 +200,8 @@ function normalizeReminderMinutes(minutes?: number) {
 }
 
 function formatEventContent({ date, time, eventText }: EventDetails) {
-  const [, month, day] = date.split("-")
-  const shortDate = `${day}/${month}`
+  const [year, month, day] = date.split("-")
+  const shortDate = `${day}/${month}${Number(year) === new Date().getFullYear() ? "" : `/${year}`}`
   return time ? `${shortDate} ${time} ${eventText}` : `${shortDate} ${eventText}`
 }
 
@@ -346,13 +347,15 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
 
     let newNote: Note
     if (quickAdd) {
-      const [day, month] = quickAdd.date.split("/")
-      const date = `${new Date().getFullYear()}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
+      const [year, month, day] = quickAdd.date.split("-")
+      if (!year || !month || !day || parseActivityDate(`${day}/${month}/${year}`) !== quickAdd.date) {
+        setSaveError("Ingresá una fecha válida para la actividad.")
+        return false
+      }
+      const date = quickAdd.date
       newNote = {
         id: crypto.randomUUID(),
-        content: quickAdd.time
-          ? `${quickAdd.date} ${quickAdd.time} ${quickAdd.eventText}`
-          : `${quickAdd.date} ${quickAdd.eventText}`,
+        content: formatEventContent(quickAdd),
         createdAt: new Date().toISOString(),
         date,
         time: quickAdd.time,

@@ -7,16 +7,12 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Plus, Trash2, CalendarCheck, Notebook, Zap, Clock, X, Pencil, Save } from "lucide-react"
 import { selectClassName } from "@/components/ui/select-class-name"
-
-function formatShortDate(value: string) {
-  const numbers = value.replace(/\D/g, "").slice(0, 4)
-  return numbers.length > 2 ? `${numbers.slice(0, 2)}/${numbers.slice(2)}` : numbers
-}
+import { formatActivityDate, formatLocalDate, parseActivityDate } from "@/lib/dates"
 
 function getDefaultDate(selectedDate: string | null) {
   if (selectedDate) {
-    const [, month, day] = selectedDate.split("-")
-    return `${day}/${month}`
+    const [year, month, day] = selectedDate.split("-")
+    return `${day}/${month}/${year}`
   }
   const today = new Date()
   return `${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}`
@@ -30,9 +26,12 @@ interface NotepadProps {
 
 export function Notepad({ selectedDate, focusedNoteId, onClearSelectedDate }: NotepadProps) {
   const focusedNote = useRef<HTMLDivElement>(null)
+  const lastDefaultDate = useRef("")
+  const previousSelectedDate = useRef(selectedDate)
   const [newNote, setNewNote] = useState("")
   const [showQuickTextInput, setShowQuickTextInput] = useState(false)
   const [quickDate, setQuickDate] = useState("")
+  const [quickDateError, setQuickDateError] = useState("")
   const [quickTime, setQuickTime] = useState("")
   const [quickDetail, setQuickDetail] = useState("")
   const [quickCategory, setQuickCategory] = useState<EventCategory | "">("")
@@ -45,14 +44,20 @@ export function Notepad({ selectedDate, focusedNoteId, onClearSelectedDate }: No
   const [editCategory, setEditCategory] = useState<EventCategory | "">("")
   const [editRecurrence, setEditRecurrence] = useState<EventRecurrence | "">("")
   const [editReminderMinutes, setEditReminderMinutes] = useState("15")
-  const { notes, savingKeys, addNote, updateEvent, deleteNote, getEventsForDate } = useNotes()
+  const { notes, now, savingKeys, addNote, updateEvent, deleteNote, getEventsForDate } = useNotes()
+  const today = formatLocalDate(now)
   const isAdding = savingKeys.includes("add-note")
   const isEditing = editingNoteId !== null && savingKeys.includes(`note-${editingNoteId}`)
   const displayedNotes = selectedDate ? getEventsForDate(selectedDate) : notes
 
   useEffect(() => {
-    setQuickDate(getDefaultDate(selectedDate))
-  }, [selectedDate])
+    const nextDefault = getDefaultDate(selectedDate)
+    const selectionChanged = previousSelectedDate.current !== selectedDate
+    setQuickDate((current) => !current || current === lastDefaultDate.current || selectionChanged ? nextDefault : current)
+    lastDefaultDate.current = nextDefault
+    previousSelectedDate.current = selectedDate
+    setQuickDateError("")
+  }, [selectedDate, today])
 
   useEffect(() => {
     if (!focusedNoteId || !selectedDate || !focusedNote.current) return
@@ -78,8 +83,18 @@ export function Notepad({ selectedDate, focusedNoteId, onClearSelectedDate }: No
 
   const handleQuickAdd = async () => {
     if (quickDate.trim() && quickDetail.trim()) {
+      if (!/^\d{2}\/\d{2}(?:\/\d{4})?$/.test(quickDate)) {
+        setQuickDateError("Completá el día y el mes; si indicás un año, escribilo con cuatro cifras.")
+        return
+      }
+      const date = parseActivityDate(quickDate, now.getFullYear())
+      if (!date) {
+        setQuickDateError("Ingresá una fecha válida.")
+        return
+      }
+      setQuickDateError("")
       const saved = await addNote("", {
-        date: quickDate,
+        date,
         time: quickTime || undefined,
         eventText: quickDetail,
         category: quickCategory || undefined,
@@ -161,16 +176,19 @@ export function Notepad({ selectedDate, focusedNoteId, onClearSelectedDate }: No
             <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
               <div>
                 <label className="text-xs text-muted-foreground mb-1 block">
-                  Fecha inicial (dd/mm)
+                  Fecha inicial (dd/mm o dd/mm/aaaa)
                 </label>
                 <Input
                   value={quickDate}
-                  onChange={(event) => setQuickDate(formatShortDate(event.target.value))}
+                  onChange={(event) => { setQuickDate(formatActivityDate(event.target.value)); setQuickDateError("") }}
                   onKeyDown={handleQuickKeyDown}
                   inputMode="numeric"
-                  maxLength={5}
+                  maxLength={10}
+                  aria-invalid={Boolean(quickDateError)}
+                  aria-describedby={quickDateError ? "quick-date-error" : undefined}
                   className="bg-background"
                 />
+                {quickDateError && <p id="quick-date-error" className="mt-1 text-xs text-destructive" role="alert">{quickDateError}</p>}
               </div>
               <div>
                 <label className="text-xs text-muted-foreground mb-1 block">
