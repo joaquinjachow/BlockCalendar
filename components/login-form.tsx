@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldGroup, Field, FieldLabel } from "@/components/ui/field"
 import { Notebook } from "lucide-react"
@@ -72,7 +73,10 @@ export function LoginForm() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-md space-y-5">
-        <div className="text-center space-y-1.5">
+        <div className="flex justify-end">
+          <ThemeToggle />
+        </div>
+        <div className="text-center space-y-1.5 dark:rounded-xl dark:border dark:border-white/15 dark:bg-card dark:py-4">
           <div className="flex items-center justify-center gap-3">
             <div className="p-2.5 rounded-xl bg-primary/10">
               <Notebook className="h-7 w-7 text-primary" />
@@ -84,7 +88,7 @@ export function LoginForm() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">NotaCal</h1>
           <p className="text-muted-foreground">Tu bloc de notas y calendario en uno</p>
         </div>
-        <Card className="gap-5 py-5 border-border/50 shadow-lg shadow-primary/5">
+        <Card className="gap-5 py-5 border-border/50 shadow-lg shadow-primary/5 dark:border-white/15 dark:bg-muted">
           <CardHeader className="space-y-1">
             <CardTitle className="text-2xl leading-8 text-center text-foreground">
               {isForgotPassword ? "Recuperar contraseña" : isLogin ? "Iniciar sesión" : "Crear cuenta"}
@@ -112,7 +116,7 @@ export function LoginForm() {
                         onBlur={() => markFieldAsTouched("name")}
                         aria-invalid={touched.name && Boolean(fieldErrors.name)}
                         aria-describedby={touched.name && fieldErrors.name ? "name-error" : undefined}
-                        className="bg-background"
+                        className="bg-background dark:border-white/20 dark:bg-background"
                       />
                       {touched.name && fieldErrors.name && (
                         <p id="name-error" className="mt-1 text-xs leading-tight text-destructive">{fieldErrors.name}</p>
@@ -132,7 +136,7 @@ export function LoginForm() {
                       required
                       aria-invalid={touched.email && Boolean(fieldErrors.email)}
                       aria-describedby={touched.email && fieldErrors.email ? "email-error" : undefined}
-                      className="bg-background"
+                      className="bg-background dark:border-white/20 dark:bg-background"
                     />
                     {touched.email && fieldErrors.email && (
                       <p id="email-error" className="mt-1 text-xs leading-tight text-destructive">{fieldErrors.email}</p>
@@ -153,7 +157,7 @@ export function LoginForm() {
                       minLength={6}
                       aria-invalid={touched.password && Boolean(fieldErrors.password)}
                       aria-describedby={touched.password && fieldErrors.password ? "password-error" : undefined}
-                      className="bg-background"
+                      className="bg-background dark:border-white/20 dark:bg-background"
                     />
                     {touched.password && fieldErrors.password && (
                       <p id="password-error" className="mt-1 text-xs leading-tight text-destructive">{fieldErrors.password}</p>
