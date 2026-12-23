@@ -30,7 +30,7 @@ export function Dashboard() {
   return (
     <main className="container mx-auto w-full min-w-0 flex-1 px-4 py-6">
       <WeeklySummary />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start lg:h-[calc(100vh-7rem)] lg:grid-rows-[minmax(0,1fr)]">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start lg:min-h-192 lg:h-[calc(100vh-7rem)] lg:grid-rows-[minmax(0,1fr)]">
         <Notepad selectedDate={selectedDate} focusedNoteId={focusedNoteId} onClearSelectedDate={() => { setSelectedDate(null); setFocusedNoteId(null) }} />
         <CalendarView selectedDate={selectedDate} onSelectedDateChange={selectDate} />
       </div>
